@@ -1,0 +1,12 @@
+mcp/.venv/
+mcp/venv/
+mcp/.env
+mcp/exports/*
+!mcp/exports/.gitkeep
+__pycache__/
+*.py[cod]
+*.sldprt
+*.sldasm
+*.slddrw
+*.slddrt
+*.drwdot
