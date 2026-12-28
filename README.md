@@ -1,22 +1,20 @@
 # SolidWorks Workflow Skill and MCP
 
-A general SOLIDWORKS workflow skill for Codex, packaged with a Windows stdio MCP adapter and the upstream `haunchen/solidworks-mcp` server source.
+A battle-tested SOLIDWORKS workflow skill and Windows stdio MCP server for **Antigravity**, **Codex**, and **Claude Code**, built on top of `haunchen/solidworks-mcp` with added assembly diagnostics, interference detection, flexible subassembly toggling, dimension editing, and a SOLIDWORKS 2024 Python COM API playbook.
 
-The MCP runs on the Windows computer that has SOLIDWORKS installed. Codex sends it local stdio requests, and the adapter attaches to the active SOLIDWORKS application when a tool runs.
+The MCP runs on the Windows PC that has SOLIDWORKS installed, communicates over local stdio, and attaches on demand to the active SOLIDWORKS application whenever a tool runs.
 
 ## Requirements
 
-- Windows 10 or 11
-- SOLIDWORKS installed on the Windows host
+- Windows 10 or 11 (64-bit)
+- SOLIDWORKS installed on the Windows host (verified on SOLIDWORKS 2024; upstream tested on 2021)
 - Python 3.10 or newer
 - Git
-- Codex Desktop or Codex CLI
+- Antigravity, Codex Desktop/CLI, or Claude Code
 
-The upstream MCP project says SOLIDWORKS 2021 is the tested version. The local stdio adapter was also used with SOLIDWORKS 2024. Check your SOLIDWORKS version if a COM call behaves differently.
+## Quick Start
 
-## Quick start
-
-Clone the repository and create the MCP environment.
+Clone the repository and create the MCP virtual environment:
 
 ```powershell
 git clone https://github.com/tangIwza/Solidworks-skill_tangIwza.git
@@ -25,15 +23,42 @@ py -3 -m venv mcp\.venv
 mcp\.venv\Scripts\python.exe -m pip install -r mcp\requirements-codex.txt
 ```
 
-Add the local MCP process to `%USERPROFILE%\.codex\config.toml`. Replace the example paths with the full path where you cloned this repository.
+### Antigravity Setup
+
+Add the server to `%USERPROFILE%\.gemini\config\mcp_config.json`:
+
+```json
+{
+  "mcpServers": {
+    "solidworks-mcp": {
+      "command": "C:\\path\\to\\Solidworks-skill_tangIwza\\mcp\\.venv\\Scripts\\python.exe",
+      "args": [
+        "C:\\path\\to\\Solidworks-skill_tangIwza\\mcp\\codex_stdio.py"
+      ]
+    }
+  }
+}
+```
+
+Install the skill into `%USERPROFILE%\.gemini\config\skills\solidworks-workflow`:
+
+```powershell
+$skillPath = Join-Path $env:USERPROFILE '.gemini\config\skills\solidworks-workflow'
+New-Item -ItemType Directory -Force -Path $skillPath | Out-Null
+Copy-Item -Recurse -Force '.\skills\solidworks-workflow\*' $skillPath
+```
+
+### Codex Setup
+
+Add the server to `%USERPROFILE%\.codex\config.toml`:
 
 ```toml
 [mcp_servers.solidworks]
-command = 'C:\Users\YOUR_NAME\Solidworks-skill_tangIwza\mcp\.venv\Scripts\python.exe'
-args = ['C:\Users\YOUR_NAME\Solidworks-skill_tangIwza\mcp\codex_stdio.py']
+command = 'C:\path\to\Solidworks-skill_tangIwza\mcp\.venv\Scripts\python.exe'
+args = ['C:\path\to\Solidworks-skill_tangIwza\mcp\codex_stdio.py']
 ```
 
-Install the skill into your Codex skills folder.
+Install the skill into `%USERPROFILE%\.codex\skills\solidworks-workflow`:
 
 ```powershell
 $skillPath = Join-Path $env:USERPROFILE '.codex\skills\solidworks-workflow'
@@ -41,25 +66,30 @@ New-Item -ItemType Directory -Force -Path $skillPath | Out-Null
 Copy-Item -Recurse -Force '.\skills\solidworks-workflow\*' $skillPath
 ```
 
-Restart Codex. Keep SOLIDWORKS open when you want the MCP to operate on a document. The MCP can discover its tools before SOLIDWORKS is open, and connects to the running application when a tool call needs it.
+## What's Included
 
-## What's included
+### Skill & COM Playbook (`skills/solidworks-workflow/`)
+- `SKILL.md` — End-to-end engineering workflow for parts, assemblies, mates, Rigid/Flexible subassemblies, CNC relief pockets, visual verification loops, and safe file management.
+- `references/com-api-playbook.md` — SOLIDWORKS 2024 Python `win32com.client` reference: mandatory `VARIANT` wrappers, property vs. method cheat sheet, exact column-major `ModelToSketchTransform` projection, `CompConfigProperties5` flexible toggle, full feature+mate health audit, and interference detection snippets.
 
-- `skills/solidworks-workflow/SKILL.md` provides general guidance for parts, assemblies, mates, drawings, edits, and exports.
-- `mcp/` contains the upstream SolidWorks MCP project and the `codex_stdio.py` adapter for a local Codex stdio connection.
-- `mcp/requirements-codex.txt` installs the upstream requirements and pins the MCP package version used by the adapter.
-- `mcp/LICENSE` retains the upstream MIT license and its attribution.
+### MCP Server (`mcp/`)
+- **File operations (`file_ops.py`):** `open_document`, `close_document`, `list_open_documents`
+- **Assembly & Feature inspection (`assembly.py`):** `read_assembly_mates`, `get_feature_tree`
+- **Diagnostics, Kinematics & Editing (`diagnostics.py`):**
+  - `check_model_health` — Full feature + subfeature + `MateGroup` error and warning audit
+  - `check_interferences` — Assembly `InterferenceDetectionManager` with exact overlap volume in `mm³`
+  - `list_assembly_components` — Lists components with paths, configs, fixed/suppressed state, and `rigid`/`flexible` solving mode
+  - `set_subassembly_flexible` — Toggles subassembly instances between Flexible and Rigid + rebuilds
+  - `get_dimensions` / `set_dimension` — Read display dimensions (`mm`/`deg`) and edit + verify readback
+  - `rebuild_document` / `save_document` — Force/standard rebuild and single or `save_all` (parts before assemblies, skipping read-only Toolbox/temp files)
+- **Drawings, Annotations & Exports (`drawing.py`, `annotation.py`, `export.py`):** `create_drawing`, `insert_standard_views`, `insert_standard_views_aligned`, `insert_custom_view`, `insert_section_view`, `insert_detail_view`, `insert_model_dimensions`, `auto_add_reference_dimensions`, `add_dimension`, `probe_drawing_edges`, `insert_bom_table`, `insert_balloon`, `capture_view`, `capture_drawing`, `save_drawing`, `save_as_pdf`
 
-The bundled upstream server includes tools for opening and listing documents, inspecting features and mates, creating drawing views, adding annotations, and exporting drawings.
+## Security and Scope
 
-## Security and scope
+The local stdio adapter (`mcp/codex_stdio.py`) does not expose any network port and operates strictly on the active SOLIDWORKS desktop session on the same Windows host. If you run `mcp/src/server.py` directly in HTTP mode, keep it on a trusted LAN only.
 
-The Codex adapter uses local stdio and does not expose an HTTP service. It operates on the active SOLIDWORKS application on the same Windows computer.
-
-The upstream HTTP server has no authentication. If you run `mcp/src/server.py` directly in HTTP mode, keep it on a trusted LAN and configure firewall access appropriately. Do not expose it to the public internet.
-
-The repository contains the skill and MCP source. It does not contain SOLIDWORKS models, drawings, material from the user's Delta robot, local credentials, or machine-specific configuration.
+This repository contains only general-purpose skill, playbook, and MCP server code — no project CAD models, credentials, or machine-specific paths.
 
 ## License
 
-The skill, packaging files, and Codex stdio adapter in this repository are MIT licensed. The bundled MCP source retains its upstream license in `mcp/LICENSE`.
+The skill, playbook, packaging files, diagnostics tools, and stdio adapter are MIT licensed. The bundled upstream MCP source retains its MIT license in `mcp/LICENSE`.

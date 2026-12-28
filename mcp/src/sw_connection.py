@@ -19,7 +19,7 @@ from errors import SWConnectionError, SWNotRunningError, SWTimeoutError
 
 logger = logging.getLogger(__name__)
 
-COM_TIMEOUT = 30
+COM_TIMEOUT = 60
 
 _SHUTDOWN = object()
 
